@@ -1,0 +1,548 @@
+{
+  "name": "Регистрация новых пользователей",
+  "nodes": [
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "check-start",
+              "leftValue": "={{ $json.message.text }}",
+              "rightValue": "/start",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        624,
+        736
+      ],
+      "id": "de522424-7fd7-4f13-8d72-af4f512f9e8b",
+      "name": "Проверка команды /start"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Извлекаем данные из Telegram\nconst message = $input.item.json.message;\nconst from = message.from;\n\nreturn {\n  chat_id: message.chat.id,\n  username: from.username || null,\n  first_name: from.first_name || null,\n  last_name: from.last_name || null,\n  language_code: from.language_code || null,\n  is_bot: from.is_bot || false\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        736
+      ],
+      "id": "19fbfadc-e322-4f35-8dac-36f902015683",
+      "name": "Извлечь данные пользователя"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM users WHERE chat_id = {{ $json.chat_id }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1072,
+        736
+      ],
+      "id": "c6fa7a62-3bfa-4f75-96e3-5eeb04031bcf",
+      "name": "Есть ли пользователь в БД",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "user-exists-check",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "any",
+                "operation": "notExists"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1296,
+        736
+      ],
+      "id": "06950a21-88a1-4f25-87da-22a5249a08f6",
+      "name": "Новый пользователь?"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO users (\n  chat_id, \n  username, \n  first_name, \n  last_name, \n  language_code, \n  is_bot, \n  is_active\n)\nVALUES (\n  {{ $('Извлечь данные пользователя').item.json.chat_id }},\n  {{ $('Извлечь данные пользователя').item.json.username ? \"'\" + $('Извлечь данные пользователя').item.json.username + \"'\" : \"NULL\" }},\n  {{ $('Извлечь данные пользователя').item.json.first_name ? \"'\" + $('Извлечь данные пользователя').item.json.first_name + \"'\" : \"NULL\" }},\n  {{ $('Извлечь данные пользователя').item.json.last_name ? \"'\" + $('Извлечь данные пользователя').item.json.last_name + \"'\" : \"NULL\" }},\n  {{ $('Извлечь данные пользователя').item.json.language_code ? \"'\" + $('Извлечь данные пользователя').item.json.language_code + \"'\" : \"NULL\" }},\n  {{ $('Извлечь данные пользователя').item.json.is_bot }},\n  true\n)\nRETURNING *;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1504,
+        624
+      ],
+      "id": "44f000c5-5545-4c25-970d-510be07ec3cc",
+      "name": "Сохранить нового пользователя",
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Извлечь данные пользователя').item.json.chat_id }}",
+        "text": "=Привет, {{ $('Извлечь данные пользователя').item.json.first_name }}! 👋\n\n✅ Вы успешно зарегистрированы!\n\nТеперь вы будете получать наши рассылки и уведомления.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1728,
+        624
+      ],
+      "id": "e8ff61f9-50d3-45a6-afac-8a37cf814f33",
+      "name": "Отправить приветствие",
+      "webhookId": "9ec6e856-2a24-45c0-8350-989354428b21",
+      "credentials": {
+        "telegramApi": {
+          "id": "hodQLR9AcVZ1jFMJ",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Извлечь данные пользователя').item.json.chat_id }}",
+        "text": "={{ $('Извлечь данные пользователя').item.json.first_name }}, вы уже зарегистрированы! ✅\n\nВаш статус: {{ $json.is_active ? 'Активен 🟢' : 'Неактивен 🔴' }}\nДата регистрации: {{ $json.created_at }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1504,
+        832
+      ],
+      "id": "fc1959f5-e32f-4c7c-b7a4-0e12f0300cf8",
+      "name": "Уже зарегистрирован",
+      "webhookId": "919ba0a4-72b1-424e-8a19-dc1812e15a61",
+      "credentials": {
+        "telegramApi": {
+          "id": "hodQLR9AcVZ1jFMJ",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE users \nSET \n  last_activity = CURRENT_TIMESTAMP,\n  message_count = message_count + 1,\n  updated_at = CURRENT_TIMESTAMP\nWHERE chat_id = {{ $('Извлечь данные пользователя').item.json.chat_id }};",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1728,
+        832
+      ],
+      "id": "9cc15c53-f711-44cf-b9e3-6b9176aa8a45",
+      "name": "Обновить активность",
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        400,
+        736
+      ],
+      "id": "0ff362be-d69a-45a1-8a85-7d8dbc182fe5",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        880,
+        384
+      ],
+      "id": "10e7b264-bafc-4667-afff-99b6a4bd8fd1",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "workflow_errors",
+          "mode": "list",
+          "cachedResultName": "workflow_errors"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "resolved": false,
+            "workflow_id": "={{ $json.workflow.id }}",
+            "workflow_name": "={{ $json.workflow.name }}",
+            "execution_id": "={{ $json.execution.id }}",
+            "node_name": "={{ $json.execution.error.node.name }}",
+            "error_message": "={{ $json.execution.error.message }}",
+            "error_type": "={{ $json.execution.error.level }}",
+            "error_details": "={{ JSON.stringify($json.execution.error) }}",
+            "input_data": "={{ JSON.stringify($json) }}",
+            "id": "={{ $json.execution.id }}",
+            "stack_trace": "={{ $json.execution.error.stack }}",
+            "created_at": "2025-09-26T02:28:59"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "workflow_id",
+              "displayName": "workflow_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "node_name",
+              "displayName": "node_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_type",
+              "displayName": "error_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_details",
+              "displayName": "error_details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stack_trace",
+              "displayName": "stack_trace",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "input_data",
+              "displayName": "input_data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resolved",
+              "displayName": "resolved",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resolved_at",
+              "displayName": "resolved_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1088,
+        384
+      ],
+      "id": "c5c4df90-ab4e-4ad5-88df-c36c13f9c8bc",
+      "name": "Errors logs",
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "-4875690736",
+        "text": "=🚨 Error in Workflow\nWorkflow: {{ $json.workflow_name }} \nNode: {{ $json.node_name }} \nError: {{ $json.error_message }}  \n🔗 Link: https://{{ $json.input_data.execution.url }}  \nExecution ID: {{ $json.execution_id }} Time: {{ $json.created_at }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1296,
+        384
+      ],
+      "id": "a2af5d01-2573-4538-b47e-84cf7ca1b334",
+      "name": "Send a text message",
+      "webhookId": "da5381dd-fa38-43cd-8bcb-f9e38a797212",
+      "credentials": {
+        "telegramApi": {
+          "id": "hodQLR9AcVZ1jFMJ",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Проверка команды /start": {
+      "main": [
+        [
+          {
+            "node": "Извлечь данные пользователя",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Извлечь данные пользователя": {
+      "main": [
+        [
+          {
+            "node": "Есть ли пользователь в БД",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Есть ли пользователь в БД": {
+      "main": [
+        [
+          {
+            "node": "Новый пользователь?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Новый пользователь?": {
+      "main": [
+        [
+          {
+            "node": "Сохранить нового пользователя",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Уже зарегистрирован",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сохранить нового пользователя": {
+      "main": [
+        [
+          {
+            "node": "Отправить приветствие",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Уже зарегистрирован": {
+      "main": [
+        [
+          {
+            "node": "Обновить активность",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Проверка команды /start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Errors logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Errors logs": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "5d1d4864-5a40-46bc-8fff-666e1ee22af9",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a0916fe79f41803e6c2bafe38f4dc53e39aaa2703e2ceefb723a5e2f2a3919ea"
+  },
+  "id": "BwzThkjFUgeCaK8E",
+  "tags": []
+}

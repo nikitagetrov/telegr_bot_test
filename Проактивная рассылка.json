@@ -1,0 +1,524 @@
+{
+  "name": "Проактивная рассылка",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -944,
+        -160
+      ],
+      "id": "e5b342c7-acc2-4fa6-822f-8515c1ae2ef4",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return {\n  message: `🔥 СУПЕР СКИДКА!\n\n👢 Зимние сапоги -50%\n💰 Было: 2999₽ → Стало: 1499₽\n\n⏰ Только сегодня до 23:59!\n🛒 Заказать: https://shop.com/boots\n\n#скидки #обувь #зима`,\n  segment: 'default'\n};"
+      },
+      "id": "577afd5d-34b7-4977-a2af-e8bb91db9ef6",
+      "name": "Текст сообщения",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -752,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO broadcasts (message_text, total_users, status)\nVALUES (\n  '{{ $json.message }}',\n  (SELECT COUNT(*) FROM users WHERE is_active = true AND segment = '{{ $json.segment }}'),\n  'in_progress'\n)\nRETURNING *;",
+        "options": {}
+      },
+      "id": "5a4b0b4e-9c88-44b0-8c1d-3c2ae94aaa16",
+      "name": "Создать рассылку",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -528,
+        -160
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT chat_id, username, first_name \nFROM users \nWHERE is_active = true \n  AND segment = '{{ $('Текст сообщения').item.json.segment }}'\nORDER BY id;",
+        "options": {}
+      },
+      "id": "573fdd82-b950-40b0-93f2-312898e8a608",
+      "name": "Получить пользователей",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -304,
+        -160
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "=seconds"
+      },
+      "id": "75895567-32c4-47d8-841d-73f435165416",
+      "name": "Задержка 2s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        144,
+        -160
+      ],
+      "webhookId": "rate-limit-webhook"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $('Создать рассылку').first().json.message_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "eee83bb7-4be1-4e35-9147-d3a2146800af",
+      "name": "Отправить в Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        368,
+        -160
+      ],
+      "webhookId": "70d4bc86-7526-44dc-a484-5a942521dd3f",
+      "credentials": {
+        "telegramApi": {
+          "id": "hodQLR9AcVZ1jFMJ",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO message_logs (\n  chat_id, \n  broadcast_id,\n  message_text,\n  message_type,\n  direction,\n  status,\n  telegram_message_id,\n  workflow_execution_id\n)\nVALUES (\n  {{ $('Получить пользователей').item.json.chat_id }},\n  {{ $('Создать рассылку').first().json.id }},\n  '{{ $('Создать рассылку').first().json.message_text }}',\n  'broadcast',\n  'outgoing',\n  '{{ $json.ok !== false ? \"sent\" : \"failed\" }}',\n  {{ $json.result?.message_id || null }},\n  '{{ $workflow.id }}-{{ $execution.id }}'\n);",
+        "options": {}
+      },
+      "id": "dce620b4-e57e-4aef-abfc-e257d10de8d2",
+      "name": "Логировать",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        576,
+        -160
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE broadcasts\nSET \n  successful = (SELECT COUNT(*) FROM message_logs WHERE broadcast_id = {{ $('Создать рассылку').first().json.id }} AND status = 'sent'),\n  failed = (SELECT COUNT(*) FROM message_logs WHERE broadcast_id = {{ $('Создать рассылку').first().json.id }} AND status = 'failed'),\n  status = 'completed'\nWHERE id = {{ $('Создать рассылку').first().json.id }};",
+        "options": {}
+      },
+      "id": "0033d992-4225-499a-9d88-684f0deb4aab",
+      "name": "Обновить статистику",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        144,
+        -352
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -480
+      ],
+      "id": "75ad054c-8002-4f7e-9726-8d395c025f23",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "workflow_errors",
+          "mode": "list",
+          "cachedResultName": "workflow_errors"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "resolved": false,
+            "workflow_id": "={{ $json.workflow.id }}",
+            "workflow_name": "={{ $json.workflow.name }}",
+            "execution_id": "={{ $json.execution.id }}",
+            "node_name": "={{ $json.execution.error.node.name }}",
+            "error_message": "={{ $json.execution.error.message }}",
+            "error_type": "={{ $json.execution.error.level }}",
+            "error_details": "={{ JSON.stringify($json.execution.error) }}",
+            "input_data": "={{ JSON.stringify($json) }}",
+            "id": "={{ $json.execution.id }}",
+            "stack_trace": "={{ $json.execution.error.stack }}",
+            "created_at": "2025-09-26T02:28:59"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "workflow_id",
+              "displayName": "workflow_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "node_name",
+              "displayName": "node_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_type",
+              "displayName": "error_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_details",
+              "displayName": "error_details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stack_trace",
+              "displayName": "stack_trace",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "input_data",
+              "displayName": "input_data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resolved",
+              "displayName": "resolved",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resolved_at",
+              "displayName": "resolved_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -352,
+        -480
+      ],
+      "id": "996200eb-daaa-4ef1-860c-6355bb64ed5c",
+      "name": "Errors logs",
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "-4875690736",
+        "text": "=🚨 Error in Workflow\nWorkflow: {{ $json.workflow_name }} \nNode: {{ $json.node_name }} \nError: {{ $json.error_message }}  \n🔗 Link: https://{{ $json.input_data.execution.url }}  \nExecution ID: {{ $json.execution_id }} Time: {{ $json.created_at }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -144,
+        -480
+      ],
+      "id": "6e74c45f-42a7-4d4a-a33a-08dd477d14eb",
+      "name": "Send a text message",
+      "webhookId": "da5381dd-fa38-43cd-8bcb-f9e38a797212",
+      "credentials": {
+        "telegramApi": {
+          "id": "hodQLR9AcVZ1jFMJ",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 20,
+        "options": {}
+      },
+      "id": "ed73d5e2-ac92-43ea-9e25-5614852ab01a",
+      "name": "Батчи (20 шт)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -80,
+        -160
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Текст сообщения",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Текст сообщения": {
+      "main": [
+        [
+          {
+            "node": "Создать рассылку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Создать рассылку": {
+      "main": [
+        [
+          {
+            "node": "Получить пользователей",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Получить пользователей": {
+      "main": [
+        [
+          {
+            "node": "Батчи (20 шт)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Задержка 2s": {
+      "main": [
+        [
+          {
+            "node": "Отправить в Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Отправить в Telegram": {
+      "main": [
+        [
+          {
+            "node": "Логировать",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Логировать": {
+      "main": [
+        [
+          {
+            "node": "Батчи (20 шт)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Errors logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Errors logs": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Батчи (20 шт)": {
+      "main": [
+        [
+          {
+            "node": "Обновить статистику",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Задержка 2s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1907666c-7148-4b19-8eec-76114c3221a5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a0916fe79f41803e6c2bafe38f4dc53e39aaa2703e2ceefb723a5e2f2a3919ea"
+  },
+  "id": "ynoRsG0kF7JLol7b",
+  "tags": []
+}

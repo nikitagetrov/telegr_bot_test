@@ -1,0 +1,429 @@
+{
+  "name": "Статистика и отчет",
+  "nodes": [
+    {
+      "parameters": {
+        "chatId": "-4875690736",
+        "text": "={{ $json.report }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "18122271-3df9-4cb4-89bf-d177778bec7d",
+      "name": "Отправить отчет",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        576,
+        32
+      ],
+      "webhookId": "c4a39395-a20e-4a93-aa1c-315e2a23606d",
+      "credentials": {
+        "telegramApi": {
+          "id": "hodQLR9AcVZ1jFMJ",
+          "name": "Telegram account"
+        }
+      },
+      "notes": "Замените ADMIN_CHAT_ID на ваш Telegram ID"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Топ активных пользователей за вчера\nSELECT \n  u.first_name,\n  u.username,\n  COUNT(*) as messages_count\nFROM message_logs ml\nJOIN users u ON ml.chat_id = u.chat_id\nWHERE ml.created_at::date = CURRENT_DATE - 1\n  AND ml.direction = 'incoming'\nGROUP BY u.chat_id, u.first_name, u.username\nORDER BY messages_count DESC\nLIMIT 5;",
+        "options": {}
+      },
+      "id": "5323cc2b-213f-402b-9666-a7bd5bb746fb",
+      "name": "Топ пользователей",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        144,
+        32
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Статистика за вчерашний день\nWITH stats AS (\n  SELECT\n    (SELECT COUNT(*) FROM users WHERE is_active = true) as total_active_users,\n    (SELECT COUNT(*) FROM users WHERE created_at::date = CURRENT_DATE - 1) as new_users_yesterday,\n    (SELECT COUNT(*) FROM message_logs WHERE created_at::date = CURRENT_DATE - 1 AND direction = 'outgoing' AND status = 'sent') as messages_sent,\n    (SELECT COUNT(*) FROM message_logs WHERE created_at::date = CURRENT_DATE - 1 AND direction = 'outgoing' AND status = 'failed') as messages_failed,\n    (SELECT COUNT(*) FROM broadcasts WHERE sent_at::date = CURRENT_DATE - 1 AND status = 'completed') as broadcasts_completed,\n    (SELECT COUNT(DISTINCT chat_id) FROM message_logs WHERE created_at::date = CURRENT_DATE - 1 AND direction = 'incoming') as active_users_yesterday\n)\nSELECT * FROM stats;",
+        "options": {}
+      },
+      "id": "1454d854-4557-4c45-aa57-59d5769c146f",
+      "name": "Собрать статистику",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -80,
+        32
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "2ebc41d3-4e2b-4d45-b9f9-508d032759a0",
+      "name": "Каждый день в 9:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -304,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const stats = $('Собрать статистику').first().json;\nconst topUsers = $('Топ пользователей').all();\n\nconst report = `📈 *Ежедневный отчет*\n📅 ${new Date().toLocaleDateString('ru-RU')}\n\n*Общая статистика:*\n👥 Всего активных: ${stats.total_active_users}\n✨ Новых за вчера: ${stats.new_users_yesterday}\n💬 Активных за вчера: ${stats.active_users_yesterday}\n\n*Сообщения:*\n✅ Отправлено: ${stats.messages_sent}\n❌ Ошибок: ${stats.messages_failed}\n📤 Рассылок: ${stats.broadcasts_completed}\n\n*Топ-5 активных:*\n${topUsers.map((u, i) => \n  `${i+1}. ${u.json.first_name}${u.json.username ? ' (@'+u.json.username+')' : ''} - ${u.json.messages_count} сообщ.`\n).join('\\n')}`;\n\nreturn { report, stats };"
+      },
+      "id": "b68509a0-ef66-42f3-bb57-0f315223e8cf",
+      "name": "Форматировать отчет",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        368,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Сохраняем отчет в таблицу (если нужно)\nINSERT INTO daily_reports (\n  report_date,\n  total_users,\n  active_users,\n  new_users,\n  messages_sent,\n  messages_failed,\n  campaigns_completed,\n  report_text\n)\nVALUES (\n  CURRENT_DATE - 1,\n  {{ $('📊 Собрать статистику').first().json.total_active_users }},\n  {{ $('📊 Собрать статистику').first().json.active_users_yesterday }},\n  {{ $('📊 Собрать статистику').first().json.new_users_yesterday }},\n  {{ $('📊 Собрать статистику').first().json.messages_sent }},\n  {{ $('📊 Собрать статистику').first().json.messages_failed }},\n  {{ $('📊 Собрать статистику').first().json.broadcasts_completed }},\n  '{{ $json.report }}'\n);",
+        "options": {}
+      },
+      "id": "1d392965-7b07-48b0-aa77-b81bbc38091d",
+      "name": "Сохранить в БД",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        576,
+        224
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      },
+      "notes": "Опционально: если создали таблицу daily_reports"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        64,
+        -160
+      ],
+      "id": "7da69983-32e8-44d7-97b1-ca448407d6f9",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "workflow_errors",
+          "mode": "list",
+          "cachedResultName": "workflow_errors"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "resolved": false,
+            "workflow_id": "={{ $json.workflow.id }}",
+            "workflow_name": "={{ $json.workflow.name }}",
+            "execution_id": "={{ $json.execution.id }}",
+            "node_name": "={{ $json.execution.error.node.name }}",
+            "error_message": "={{ $json.execution.error.message }}",
+            "error_type": "={{ $json.execution.error.level }}",
+            "error_details": "={{ JSON.stringify($json.execution.error) }}",
+            "input_data": "={{ JSON.stringify($json) }}",
+            "id": "={{ $json.execution.id }}",
+            "stack_trace": "={{ $json.execution.error.stack }}",
+            "created_at": "2025-09-26T02:28:59"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "workflow_id",
+              "displayName": "workflow_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "node_name",
+              "displayName": "node_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_type",
+              "displayName": "error_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_details",
+              "displayName": "error_details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stack_trace",
+              "displayName": "stack_trace",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "input_data",
+              "displayName": "input_data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resolved",
+              "displayName": "resolved",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resolved_at",
+              "displayName": "resolved_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        272,
+        -160
+      ],
+      "id": "aa788786-f6c4-44cc-9db1-e137a749ae07",
+      "name": "Errors logs",
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "-4875690736",
+        "text": "=🚨 Error in Workflow\nWorkflow: {{ $json.workflow_name }} \nNode: {{ $json.node_name }} \nError: {{ $json.error_message }}  \n🔗 Link: https://{{ $json.input_data.execution.url }}  \nExecution ID: {{ $json.execution_id }} Time: {{ $json.created_at }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        -160
+      ],
+      "id": "bcb78abd-775b-41f9-92c2-c79e87b12328",
+      "name": "Send a text message",
+      "webhookId": "da5381dd-fa38-43cd-8bcb-f9e38a797212",
+      "credentials": {
+        "telegramApi": {
+          "id": "hodQLR9AcVZ1jFMJ",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Топ пользователей": {
+      "main": [
+        [
+          {
+            "node": "Форматировать отчет",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Собрать статистику": {
+      "main": [
+        [
+          {
+            "node": "Топ пользователей",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Каждый день в 9:00": {
+      "main": [
+        [
+          {
+            "node": "Собрать статистику",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Форматировать отчет": {
+      "main": [
+        [
+          {
+            "node": "Отправить отчет",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Сохранить в БД",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Errors logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Errors logs": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "5d047b6b-3776-45fe-8453-ea084e932039",
+  "meta": {
+    "instanceId": "a0916fe79f41803e6c2bafe38f4dc53e39aaa2703e2ceefb723a5e2f2a3919ea"
+  },
+  "id": "wKgCW7iCQJwJDBDN",
+  "tags": []
+}

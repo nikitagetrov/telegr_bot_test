@@ -1,0 +1,902 @@
+{
+  "name": "Обработка обращений",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "53c5fc21-ce01-4c0c-8540-2eb0ab99741d",
+      "name": "📥 Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -800,
+        336
+      ],
+      "webhookId": "user-response-webhook",
+      "credentials": {
+        "telegramApi": {
+          "id": "hodQLR9AcVZ1jFMJ",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "=📚 *Доступные команды:*\n\n/start - Регистрация\n/help - Помощь\n/status - Мой статус\n/unsubscribe - Отписаться\n/subscribe - Подписаться\n/info - Информация о боте\n\nИли просто напишите сообщение - я отвечу! 😊",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "faeb50cb-84ed-41b7-a6f0-3ea7e7c84a1b",
+      "name": "📚 Отправить помощь",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        48
+      ],
+      "webhookId": "a88bbff8-e7c0-4899-9031-c457f5539667",
+      "credentials": {
+        "telegramApi": {
+          "id": "hodQLR9AcVZ1jFMJ",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT \n  username,\n  first_name,\n  is_active,\n  segment,\n  message_count,\n  created_at,\n  last_activity\nFROM users \nWHERE chat_id = {{ $json.message.chat.id }}",
+        "options": {}
+      },
+      "id": "52d7dc54-615f-497c-966a-c1c82156347b",
+      "name": "👤 Получить статус",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('📥 Telegram Trigger').item.json.message.chat.id }}",
+        "text": "=📊 *Ваш статус:*\n\n👤 Имя: {{ $json.first_name }}\n{{ $json.username ? '🔗 Username: @' + $json.username : '' }}\n\n{{ $json.is_active ? '✅ Статус: Активен' : '❌ Статус: Неактивен' }}\n🏷️ Сегмент: {{ $json.segment }}\n💬 Сообщений: {{ $json.message_count }}\n📅 Регистрация: {{ $json.created_at.toString().slice(0,10) }}\n⏰ Последняя активность: {{ $json.last_activity ? $json.last_activity.toString().slice(0,16) : 'Н/Д' }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "82ed0a72-5bae-4acd-ba3f-fbfecf0a980f",
+      "name": "📊 Отправить статус",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        464,
+        240
+      ],
+      "webhookId": "57dc811a-7966-497b-85e6-fed3d1f24019",
+      "credentials": {
+        "telegramApi": {
+          "id": "hodQLR9AcVZ1jFMJ",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE users \nSET is_active = false,\n    updated_at = CURRENT_TIMESTAMP\nWHERE chat_id = {{ $json.message.chat.id }}\nRETURNING *;",
+        "options": {}
+      },
+      "id": "c46da6ca-0132-4bcf-9538-b673c2793d76",
+      "name": "🔕 Отписать",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        448
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('📥 Telegram Trigger').item.json.message.chat.id }}",
+        "text": "😔 Вы отписались от рассылок.\n\nВы больше не будете получать уведомления.\n\nЧтобы подписаться снова - /subscribe",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "33fa2dbe-9607-46f3-b7d0-42ee28c15931",
+      "name": "💔 Подтвердить отписку",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        464,
+        448
+      ],
+      "webhookId": "bfc6d58a-8731-4f9f-b11c-504fd03c7f71",
+      "credentials": {
+        "telegramApi": {
+          "id": "hodQLR9AcVZ1jFMJ",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('📥 Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $json.content[0].text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "70a4d8d9-854a-4486-9e06-4621b97906ca",
+      "name": "🤖 Ответ по умолчанию",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        352,
+        992
+      ],
+      "webhookId": "97f2b9d3-4b48-4042-8d1a-5b8bec99d562",
+      "credentials": {
+        "telegramApi": {
+          "id": "hodQLR9AcVZ1jFMJ",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE users \nSET is_active = true,\n    updated_at = CURRENT_TIMESTAMP\nWHERE chat_id = {{ $json.message.chat.id }}\nRETURNING *;",
+        "options": {}
+      },
+      "id": "d930ae6c-bd95-436d-ae89-18d1c814dc0a",
+      "name": "🥳 Подписать",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        640
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "=Вы снова подписаны на уведомления!\n\nВаш статус: {{ $json.is_active ? '✅ Статус: Активен' : '❌ Статус: Неактивен' }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        464,
+        640
+      ],
+      "id": "9d7839ec-7af0-4c29-88fc-977e24f19510",
+      "name": "💌 Отправить подстверждение подписки",
+      "webhookId": "30fe6640-f1e7-4304-88b2-a8ae2447662d",
+      "credentials": {
+        "telegramApi": {
+          "id": "hodQLR9AcVZ1jFMJ",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "BwzThkjFUgeCaK8E",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/BwzThkjFUgeCaK8E",
+          "cachedResultName": "Регистрация новых пользователей"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {}
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        224,
+        -128
+      ],
+      "id": "9ab5d432-44e7-48b1-8a70-843d7f1e1215",
+      "name": "Call 'Регистрация новых пользователей'"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "Я БОТ, который шарит",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        816
+      ],
+      "id": "21abd483-1cb8-4505-a38f-3b913bbd0e7a",
+      "name": "Send a text message",
+      "webhookId": "c503b378-6205-43d4-adba-d1a6e642a0b6",
+      "credentials": {
+        "telegramApi": {
+          "id": "hodQLR9AcVZ1jFMJ",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "/start",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "914c0202-3ab6-4e12-8e87-757da3b5c302"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "start"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ea4b01c2-b250-4f3b-a604-995e854b603a",
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "/help",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "help"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e9b7d84e-2a7f-4dbd-bdb5-ad2b62f2e113",
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "/status",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "status"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "191ed63c-aab0-4082-9932-15169406b063",
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "/unsubscribe",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "unsubscribe"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ea55fd1f-0118-4717-9991-052d29ca176a",
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "/subscribe",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "subscribe"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d624d3d6-b779-4d1c-86a8-a66357e68666",
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "/info",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "info"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        -176,
+        272
+      ],
+      "id": "af2cf2ca-2e3a-42e7-880d-8904ed4326f4",
+      "name": "Команды"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "claude-sonnet-4-20250514",
+          "mode": "list",
+          "cachedResultName": "claude-sonnet-4-20250514"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.message.text }}"
+            }
+          ]
+        },
+        "options": {
+          "system": "=Ты помощник продавца обуви. Твоя задача отвечать на вопросы пользователя."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.anthropic",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        992
+      ],
+      "id": "6a817bce-497c-477c-b6f7-dace4533e9b4",
+      "name": "Message a model",
+      "credentials": {
+        "anthropicApi": {
+          "id": "s2QDbxQcKSIk2972",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "^/(start|help|status|unsubscribe|subscribe|info)$",
+                    "operator": {
+                      "type": "string",
+                      "operation": "regex"
+                    },
+                    "id": "0004a536-deb7-4e79-b0ac-652ebf198af6"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Script"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b814267a-6b9e-417a-9932-248fb68d950c",
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "AI"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        -592,
+        336
+      ],
+      "id": "d59b441c-a487-412a-8703-3f3563f824a1",
+      "name": "Switch"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -816,
+        80
+      ],
+      "id": "6bc6b75a-2d66-44c0-8f32-89307ab6f33c",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "workflow_errors",
+          "mode": "list",
+          "cachedResultName": "workflow_errors"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "resolved": false,
+            "workflow_id": "={{ $json.workflow.id }}",
+            "workflow_name": "={{ $json.workflow.name }}",
+            "execution_id": "={{ $json.execution.id }}",
+            "node_name": "={{ $json.execution.error.node.name }}",
+            "error_message": "={{ $json.execution.error.message }}",
+            "error_type": "={{ $json.execution.error.level }}",
+            "error_details": "={{ JSON.stringify($json.execution.error) }}",
+            "input_data": "={{ JSON.stringify($json) }}",
+            "id": "={{ $json.execution.id }}",
+            "stack_trace": "={{ $json.execution.error.stack }}",
+            "created_at": "2025-09-26T02:28:59"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "workflow_id",
+              "displayName": "workflow_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "node_name",
+              "displayName": "node_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_type",
+              "displayName": "error_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_details",
+              "displayName": "error_details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stack_trace",
+              "displayName": "stack_trace",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "input_data",
+              "displayName": "input_data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resolved",
+              "displayName": "resolved",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resolved_at",
+              "displayName": "resolved_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -608,
+        80
+      ],
+      "id": "df83b00e-fe4b-42f4-827d-0fdd810c896f",
+      "name": "Errors logs",
+      "credentials": {
+        "postgres": {
+          "id": "nBc3SfzkPU4pmQJ0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "-4875690736",
+        "text": "=🚨 Error in Workflow\nWorkflow: {{ $json.workflow_name }} \nNode: {{ $json.node_name }} \nError: {{ $json.error_message }}  \n🔗 Link: https://{{ $json.input_data.execution.url }}  \nExecution ID: {{ $json.execution_id }} Time: {{ $json.created_at }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -400,
+        80
+      ],
+      "id": "30977632-9db4-4a6f-ac2d-4b5f9437aeb5",
+      "name": "Send a text message1",
+      "webhookId": "da5381dd-fa38-43cd-8bcb-f9e38a797212",
+      "credentials": {
+        "telegramApi": {
+          "id": "hodQLR9AcVZ1jFMJ",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "📥 Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "👤 Получить статус": {
+      "main": [
+        [
+          {
+            "node": "📊 Отправить статус",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔕 Отписать": {
+      "main": [
+        [
+          {
+            "node": "💔 Подтвердить отписку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🥳 Подписать": {
+      "main": [
+        [
+          {
+            "node": "💌 Отправить подстверждение подписки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Команды": {
+      "main": [
+        [
+          {
+            "node": "Call 'Регистрация новых пользователей'",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "📚 Отправить помощь",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "👤 Получить статус",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "🔕 Отписать",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "🥳 Подписать",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "🤖 Ответ по умолчанию",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Команды",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Errors logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Errors logs": {
+      "main": [
+        [
+          {
+            "node": "Send a text message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "8bafb42d-2b4c-4a6f-bc68-32a3e3691711",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a0916fe79f41803e6c2bafe38f4dc53e39aaa2703e2ceefb723a5e2f2a3919ea"
+  },
+  "id": "arOBDhcxHbzYutck",
+  "tags": []
+}
